@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>English Learning Coach</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 p-4 md:p-8">
+  <div class="max-w-4xl mx-auto">
+    <!-- Header -->
+    <div class="text-center mb-8 md:mb-12">
+        <div class="flex items-center justify-center gap-3 mb-4">
+        <span class="text-4xl" aria-hidden="true">🚀</span>
+        <h1 class="text-4xl md:text-5xl text-gray-900 font-semibold">English Learning Coach</h1>
+      </div>
+      <p class="text-lg text-gray-600">
+        Введите слово на английском и нажмите «Teach Me»
+      </p>
+    </div>
+
+    <!-- Input Section -->
+    <div class="mb-8 shadow-lg rounded-lg border border-gray-200 bg-white overflow-hidden">
+      <div class="p-6 border-b border-gray-100">
+        <h2 class="text-xl font-semibold text-gray-900">Learn a New Word</h2>
+        <p class="text-sm text-gray-500 mt-1">Введите английское слово — поддерживаются только латинские буквы</p>
+      </div>
+      <div class="p-6">
+        <div class="flex flex-col sm:flex-row gap-3">
+          <div class="flex-1">
+            <input
+              type="text"
+              id="wordInput"
+              placeholder="Введите английское слово"
+              class="w-full px-4 py-3 text-lg border rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+              autocomplete="off"
+            />
+            <p id="errorMsg" class="text-red-600 text-sm mt-1 hidden"></p>
+          </div>
+          <button
+            id="teachBtn"
+            type="button"
+            disabled
+            class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed shrink-0 transition flex items-center justify-center min-w-[120px]"
+          >
+            Teach Me
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Results Section -->
+    <div id="resultsSection" class="space-y-6 hidden">
+      <!-- Translation Block -->
+      <div class="shadow-lg rounded-lg border-2 border-indigo-200 bg-white overflow-hidden">
+        <div class="px-6 py-4 bg-indigo-50">
+          <h2 class="text-lg font-semibold text-indigo-900">Translation</h2>
+        </div>
+        <div id="translation" class="p-6 space-y-2">—</div>
+      </div>
+
+      <!-- Example Sentences Block -->
+      <div class="shadow-lg rounded-lg border-2 border-green-200 bg-white overflow-hidden">
+        <div class="px-6 py-4 bg-green-50">
+          <h2 class="text-lg font-semibold text-green-900">Example Sentences</h2>
+          <p class="text-sm text-gray-600 mt-0.5">Фраза на английском — слева, перевод на русском — справа</p>
+        </div>
+        <div id="examples" class="p-6 space-y-4"></div>
+      </div>
+    </div>
+
+    <!-- Empty State -->
+    <div id="emptyState" class="text-center py-12">
+      <div class="size-20 mx-auto mb-4 rounded-full bg-indigo-100 flex items-center justify-center">
+        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-indigo-600">
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+          <path d="M8 7h8"/><path d="M8 11h8"/>
+        </svg>
+      </div>
+      <p class="text-gray-500 text-lg">Введите слово выше, чтобы начать!</p>
+      <p class="text-gray-400 text-sm mt-2">Попробуйте: maintenance или любое другое английское слово</p>
+    </div>
+  </div>
+
+  <script>
+    const DICT_API = 'https://api.dictionaryapi.dev/api/v2/entries/en';
+
+    const DICTIONARY = {
+      maintenance: {
+        translationRu: 'содержание, обслуживание, поддержка',
+        definitionsEn: [],
+        examples: [
+          { en: 'Regular maintenance of the equipment is essential.', ru: 'Регулярное обслуживание оборудования необходимо.' },
+          { en: 'The building requires ongoing maintenance.', ru: 'Зданию требуется постоянное содержание.' },
+          { en: 'He is responsible for car maintenance.', ru: 'Он отвечает за обслуживание автомобиля.' },
+          { en: 'Maintenance costs have increased this year.', ru: 'Затраты на содержание выросли в этом году.' },
+          { en: 'Software maintenance includes updates and fixes.', ru: 'Поддержка программного обеспечения включает обновления и исправления.' }
+        ]
+      }
+    };
+
+    const cyrillicPattern = /[\u0400-\u04FF]/;
+    const validEnglishPattern = /^[a-zA-Z\-']+$/;
+
+    function isValidEnglishWord(text) {
+      const t = text.trim().toLowerCase();
+      if (!t) return false;
+      if (cyrillicPattern.test(text)) return false;
+      if (!validEnglishPattern.test(t)) return false;
+      return true;
+    }
+
+    async function fetchFromAPI(word) {
+      const res = await fetch(`${DICT_API}/${encodeURIComponent(word)}`);
+      if (!res.ok) return null;
+      return res.json();
+    }
+
+    const LIBRE_URL = "https://libretranslate.de/translate"; // локально: "http://localhost:5000/translate"
+    async function translateText(text) {
+      try {
+        const res = await fetch(LIBRE_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ q: text, source: "en", target: "ru", format: "text" })
+        });
+        if (!res.ok) throw new Error(res.status);
+        const data = await res.json();
+        if (data.translatedText) return data.translatedText;
+      } catch (e) {
+        console.warn("LibreTranslate failed:", e.message);
+      }
+      try {
+        const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|ru`);
+        const data = await res.json();
+        return data.responseData?.translatedText || null;
+      } catch (e) {
+        console.error("MyMemory fallback failed:", e);
+        return null;
+      }
+    }
+    const translateWord = translateText;
+
+    function parseApiResponse(data) {
+      const definitionsByPos = new Map();
+      const examples = [];
+      for (const entry of data) {
+        for (const m of entry.meanings || []) {
+          const pos = m.partOfSpeech || 'other';
+          if (!definitionsByPos.has(pos)) {
+            const first = (m.definitions || []).find(d => d.definition);
+            if (first) definitionsByPos.set(pos, (first.definition + (m.partOfSpeech ? ` (${m.partOfSpeech})` : '')).trim());
+          }
+          for (const d of m.definitions || []) {
+            if (d.example) examples.push({ en: d.example, ru: '' });
+          }
+        }
+      }
+      return {
+        translationRu: null,
+        definitionsEn: Array.from(definitionsByPos.values()),
+        examples: examples.slice(0, 5)
+      };
+    }
+
+    const input = document.getElementById('wordInput');
+    const btn = document.getElementById('teachBtn');
+    const errorMsg = document.getElementById('errorMsg');
+    const translationEl = document.getElementById('translation');
+    const examplesEl = document.getElementById('examples');
+    const resultsSection = document.getElementById('resultsSection');
+    const emptyState = document.getElementById('emptyState');
+
+    function updateValidation() {
+      const text = input.value.trim();
+      const valid = isValidEnglishWord(text);
+      const showInvalid = text && !valid;
+
+      btn.disabled = !valid;
+      input.classList.toggle('border-red-500', showInvalid);
+      input.classList.toggle('bg-red-50', showInvalid);
+
+      if (showInvalid) {
+        errorMsg.textContent = cyrillicPattern.test(text) ? 'Введите слово на английском, а не на русском.' : 'Используйте только латинские буквы (a–z).';
+        errorMsg.classList.remove('hidden');
+      } else {
+        errorMsg.classList.add('hidden');
+      }
+    }
+
+    input.addEventListener('input', updateValidation);
+    input.addEventListener('blur', updateValidation);
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && isValidEnglishWord(input.value)) btn.click();
+    });
+
+    function boldWord(text, word) {
+      if (!word || !text) return text;
+      const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return text.replace(new RegExp(`(${esc(word)})`, 'gi'), '<strong>$1</strong>');
+    }
+
+    function renderExamples(entry, word) {
+      if (!entry.examples || entry.examples.length === 0) {
+        return '<p class="text-gray-500 italic">Примеры не найдены.</p>';
+      }
+      return entry.examples.slice(0, 5).map(({ en, ru }) =>
+        `<div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-6 py-3 border-b border-gray-100 last:border-0">
+          <p class="text-gray-800 leading-relaxed font-medium">${boldWord(en, word)}</p>
+          <p class="text-gray-600 leading-relaxed">${boldWord(ru || '—', word)}</p>
+        </div>`
+      ).join('');
+    }
+
+    function renderTranslation(entry) {
+      const parts = [];
+      if (entry.translationRu) {
+        parts.push(`<div class="pb-3 border-b border-gray-200"><p class="text-lg font-bold" style="font-size: 18px;">${entry.translationRu}</p></div>`);
+      }
+      if (entry.definitionsEn && entry.definitionsEn.length > 0) {
+        parts.push(`<div class="pt-3 space-y-2">${entry.definitionsEn.map(d => `<p class="text-gray-700 leading-relaxed">${d}</p>`).join('')}</div>`);
+      }
+      return parts.length ? parts.join('') : '—';
+    }
+
+    btn.addEventListener('click', async function() {
+      const word = input.value.trim().toLowerCase();
+      const origText = btn.textContent;
+      btn.textContent = 'Loading…';
+      btn.disabled = true;
+
+      let entry = DICTIONARY[word];
+
+      if (!entry) {
+        try {
+          const data = await fetchFromAPI(word);
+          if (data) {
+            entry = parseApiResponse(data);
+            const needsWordTr = !entry.translationRu;
+            const examplesToTr = (entry.examples || []).filter(ex => ex.en && !ex.ru);
+            const allTr = await Promise.all([
+              ...(needsWordTr ? [translateText(word)] : []),
+              ...examplesToTr.map(ex => translateText(ex.en))
+            ]);
+            let i = 0;
+            if (needsWordTr) entry.translationRu = allTr[i++] || null;
+            examplesToTr.forEach(ex => { ex.ru = allTr[i++] || '—'; });
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+
+      translationEl.innerHTML = entry ? renderTranslation(entry) : 'Слово не найдено.';
+
+      if (entry) {
+        examplesEl.innerHTML = renderExamples(entry, word);
+      } else {
+        examplesEl.innerHTML = '<p class="text-gray-500 italic">Слово не найдено в словаре и в API.</p>';
+      }
+
+      resultsSection.classList.remove('hidden');
+      emptyState.classList.add('hidden');
+
+      btn.textContent = origText;
+      btn.disabled = !isValidEnglishWord(input.value);
+    });
+  </script>
+</body>
+</html>
